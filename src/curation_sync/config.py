@@ -270,6 +270,12 @@ def _apply_naming_convention(merged: dict[str, dict[str, Any]]) -> None:
         raise ConfigError(
             f"source.object {src_obj!r} does not follow mapping.source_prefix {src_prefix!r}"
         )
+    # Mirror the case style of the view's prefix: VW_ -> T_, vw_ -> t_.
+    used_prefix = src_obj[:len(src_prefix)]
+    if used_prefix.isupper():
+        tgt_prefix = tgt_prefix.upper()
+    elif used_prefix.islower():
+        tgt_prefix = tgt_prefix.lower()
     expected = tgt_prefix + src_obj[len(src_prefix):]
     tgt_obj = str(merged["target"]["object"]).strip()
     if not tgt_obj:

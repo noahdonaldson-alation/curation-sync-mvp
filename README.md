@@ -93,12 +93,12 @@ To check the naming guard against the lab, without any API call:
 ## Design decisions to confirm at the step-4 review
 
 - **Whitespace-only descriptions count as empty.** A whitespace-only source is `SOURCE_EMPTY`; a whitespace-only target is `COPY`. Text is never trimmed when written.
-- **HTML-only "empty" values** such as `<p></p>` are treated as non-empty. Check whether the lab returns these for blank rich-text fields.
+- **HTML-only "empty" values** such as `<p></p>` are treated as non-empty. The lab returns `""` for blank descriptions, so this hasn't come up.
 - If a source column has an override that collides with a plain name match on the same target, both source columns are marked `AMBIGUOUS`. Nothing is written for either.
 
 ## API notes
 
-All paths and field names live in one constants block at the top of `src/curation_sync/alation_client.py`. **These are unverified until `check -vv` runs against the lab.**
+All paths and field names live in one constants block at the top of `src/curation_sync/alation_client.py`. **Verified against the lab (north-central-ds, ds 109) on 2026-12-02 with `check -vv`.** No constants needed changing.
 
 | Assumption | Where it shows if wrong |
 |---|---|
@@ -111,4 +111,21 @@ All paths and field names live in one constants block at the top of `src/curatio
 | `skip` paging advances | "paging is not advancing" |
 | Column keys are used exactly as returned; never constructed | n/a |
 
-Record any differences found in the lab here.
+### Lab findings (2026-12-02)
+
+- OAuth client credentials work as documented.
+- `/integration/v2/table/` resolves both objects. Rows include `id`, `name`, `key`, `ds_id`, `schema_name`, `table_type`, `title`, `description`.
+- **The view `VW_MEMBER_CLAIMS` reports `table_type: "TABLE"`, not `"VIEW"`.** Nothing in the tool relies on `table_type`, so this is display only. Safety comes from the `vw_`/`t_` naming rule and the source/target config, never from `table_type`.
+- Schema names are Snowflake `DB.SCHEMA` (for example `ALATION_EDW.ND_INSUR_CURATION`). They are passed whole as `schema_name`, and keys look like `109.DB.SCHEMA.TABLE.COLUMN`.
+- `/integration/v2/column/` honors `table_id` (no client-side filtering was needed). Rows include `key`, `name`, `title`, `description`, `column_type`, `custom_fields`.
+- Descriptions are **HTML** (for example `<p>…<strong>…</strong></p>`) and are copied byte-for-byte. Blank descriptions come back as `""`, not `<p></p>`.
+- Columns also carry `title` and `custom_fields`, which are where the planned post-MVP sync would read and write.
+
+### Network: Zscaler TLS inspection
+
+Python verifies TLS against `certifi`, which doesn't trust the Zscaler root that macOS does. To fix it:
+
+1. Run `scripts/make_ca_bundle.sh`. It writes `certs/ca-bundle.pem` (gitignored), containing certifi's roots plus the Zscaler root exported from the keychain.
+2. Set `ALATION_VERIFY_SSL` to that path in `.env.<name>`.
+
+Verification stays on. Don't use `ALATION_VERIFY_SSL=false`. If TLS verification fails, the tool now stops right away with this hint instead of retrying.

@@ -179,3 +179,25 @@ def test_token_never_logged(client, caplog):
         client.list_columns(info)
     assert caplog.records
     assert TOKEN not in caplog.text
+
+
+@responses.activate
+def test_ssl_error_fails_fast_with_remediation(client, sleeps):
+    responses.get(BASE + TABLE_PATH, body=requests.exceptions.SSLError(
+        "[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed: unable to get local "
+        "issuer certificate (_ssl.c:1010)"))
+    with pytest.raises(AlationError) as excinfo:
+        client.find_object(ObjectRef(1, "VIEW_SCHEMA", "vw_member_summary"))
+    msg = str(excinfo.value)
+    assert "make_ca_bundle.sh" in msg and "ALATION_VERIFY_SSL" in msg and ".env.lab" in msg
+    assert "unable to get local issuer certificate" in msg
+    assert sleeps == [] and len(responses.calls) == 1  # not retried
+
+
+@responses.activate
+def test_dotted_schema_derived_from_key(client):
+    row = {"id": 5, "key": "109.ALATION_EDW.ND_INSUR_CURATION.VW_MEMBER_CLAIMS",
+           "name": "VW_MEMBER_CLAIMS", "ds_id": 109}
+    responses.get(BASE + TABLE_PATH, json=[row])
+    info = client.find_object(ObjectRef(109, "ALATION_EDW.ND_INSUR_CURATION", "vw_member_claims"))
+    assert info.schema == "ALATION_EDW.ND_INSUR_CURATION"

@@ -216,6 +216,14 @@ class AlationClient:
             try:
                 resp = self._session.request(method, url, timeout=self.timeout,
                                              headers=headers, **kwargs)
+            except requests.exceptions.SSLError as exc:
+                # Deterministic: retrying cannot help. Usually a TLS-inspecting proxy.
+                raise AlationError(
+                    f"{method} {path}: TLS certificate verification failed for "
+                    f"{self.base_url}. If a corporate proxy (e.g. Zscaler) inspects TLS, run "
+                    f"scripts/make_ca_bundle.sh and set ALATION_VERIFY_SSL to the bundle path "
+                    f"in .env.{self.env_name}. Detail: {_ssl_reason(exc)}"
+                ) from exc
             except (requests.ConnectionError, requests.Timeout) as exc:
                 if attempt >= self.max_retries:
                     raise AlationError(
@@ -320,3 +328,14 @@ def _column_record(row: dict[str, Any]) -> ColumnRecord:
         description=row.get(F_DESCRIPTION),
         id=row.get(F_ID),
     )
+
+
+def _ssl_reason(exc: BaseException) -> str:
+    """Innermost SSL message, e.g. 'certificate verify failed: unable to get local issuer'."""
+    text = str(exc)
+    marker = "certificate verify failed"
+    if marker in text:
+        start = text.index(marker)
+        end = text.find("(_ssl", start)
+        return text[start: end if end != -1 else None].strip()
+    return text[:200]

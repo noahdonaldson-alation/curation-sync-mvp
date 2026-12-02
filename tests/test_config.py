@@ -148,7 +148,7 @@ def test_target_derivation_keeps_base_name_case(project: Path):
     _with(project, CONFIG_TOML.replace('"vw_member_summary"', '"VW_Member_Summary"')
           .replace('object = "t_member_summary"', 'object = ""'))
     cfg = load_config(env_name="lab", environ={}, base_dir=project)
-    assert cfg.target.object == "t_Member_Summary"
+    assert cfg.target.object == "T_Member_Summary"  # prefix case follows VW_
 
 
 def test_explicit_target_matching_convention_case_insensitive(project: Path):
@@ -231,3 +231,13 @@ def test_incomplete_credentials(project: Path, environ, match):
     (project / ".env.lab").write_text("ALATION_BASE_URL=https://lab.example.test\n")
     with pytest.raises(ConfigError, match=match):
         load_config(env_name="lab", environ=environ, base_dir=project)
+
+
+def test_derived_target_mirrors_uppercase_prefix(project: Path):
+    # Real lab shape: Snowflake db.schema and an upper-case view name.
+    _with(project, CONFIG_TOML.replace('"vw_member_summary"', '"VW_MEMBER_CLAIMS"')
+          .replace('"VIEW_SCHEMA"', '"ALATION_EDW.ND_INSUR_CURATION"')
+          .replace('object = "t_member_summary"', 'object = ""'))
+    cfg = load_config(env_name="lab", environ={}, base_dir=project)
+    assert cfg.target.object == "T_MEMBER_CLAIMS"
+    assert cfg.source.label == "ALATION_EDW.ND_INSUR_CURATION.VW_MEMBER_CLAIMS"
