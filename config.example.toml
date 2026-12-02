@@ -1,0 +1,30 @@
+# Copy to config.<name>.toml (e.g. config.lab.toml) to pair with .env.<name>,
+# or to config.toml for the default environment.
+# Any key can be overridden by env var CURATION_SYNC__<SECTION>__<KEY>.
+
+[alation]
+# base URL and credentials come from env: ALATION_BASE_URL, ALATION_CLIENT_ID/SECRET (or ALATION_API_TOKEN)
+
+[source]            # the curated mirror view (only ever read)
+ds_id = 0
+schema = "VIEW_SCHEMA"
+object = "vw_member_summary"
+
+[target]            # the ETL table
+ds_id = 0
+schema = "TABLE_SCHEMA"
+object = ""                     # blank = derived via naming convention -> t_member_summary
+
+[mapping]
+match = "name"                  # name = identical column name, case-insensitive
+overrides_csv = ""              # optional: source_column,target_column; path relative to this file
+source_prefix = "vw_"           # naming convention: view vw_<name> maps to table t_<name>
+target_prefix = "t_"            # set both to "" to map objects explicitly
+
+[run]
+batch_size = 200
+max_retries = 4
+timeout_seconds = 30
+page_size = 500                 # GET page size (limit) for column reads
+log_file = "logs/curation_sync.log"
+backup_dir = "backups"

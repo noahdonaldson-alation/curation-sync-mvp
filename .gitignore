@@ -1,0 +1,17 @@
+.venv/
+.idea/
+__pycache__/
+*.egg-info/
+.pytest_cache/
+.ruff_cache/
+
+# Per-environment secrets and config: only the *.example files are committed
+.env
+.env.*
+!.env.example
+config.toml
+config.*.toml
+!config.example.toml
+
+logs/
+backups/
