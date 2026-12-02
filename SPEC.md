@@ -79,6 +79,9 @@ target_prefix = "t_"            # both "" = convention off, map objects explicit
 batch_size = 200
 max_retries = 4
 timeout_seconds = 30
+page_size = 500                 # GET page size for column reads
+job_poll_seconds = 2            # apply: async job poll interval
+job_timeout_seconds = 300       # apply: give up waiting on a job
 ```
 
 - Secrets only from env (or `.env` loaded manually in `config.py`; no extra dependency). Never log or echo the token.
@@ -117,7 +120,7 @@ Fetch all columns (name + description) for source and target, match per `[mappin
 |---|---|---|
 | `COPY` | Source has description, target description empty | Count only |
 | `IDENTICAL` | Descriptions equal (compare after normalizing line endings only; no other trimming) | Count only |
-| `OVERWRITE` | Source has description, target non-empty and different | **Problem**, listed |
+| `OVERWRITE` | Source has description, target non-empty and different | **Problem**, listed. Reason says "same visible text, HTML/formatting differs" when only markup differs (e.g. rich text pasted with styles); still an OVERWRITE |
 | `SOURCE_EMPTY` | Source description empty, nothing to copy | **Problem**, listed |
 | `NO_TARGET` | Source column has no match in target | **Problem**, listed |
 | `TARGET_ONLY` | Target column has no source match | **Problem**, listed (these are Tier 2 gaps later) |

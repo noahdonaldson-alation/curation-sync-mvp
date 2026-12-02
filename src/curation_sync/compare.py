@@ -11,7 +11,9 @@ be added as further per-field classifications, not by changing matching.
 
 from __future__ import annotations
 
+import html
 import logging
+import re
 from collections import defaultdict
 from collections.abc import Mapping, Sequence
 
@@ -32,6 +34,21 @@ def descriptions_equal(a: str, b: str) -> bool:
     return normalize_newlines(a) == normalize_newlines(b)
 
 
+_TAG = re.compile(r"<[^>]*>")
+_SPACE = re.compile(r"\s+")
+OVERWRITE_DIFFERENT = "target has a different description"
+OVERWRITE_FORMAT_ONLY = "same visible text, HTML/formatting differs"
+
+
+def visible_text(text: str) -> str:
+    """Approximate rendered text: tags dropped, entities decoded, whitespace collapsed.
+
+    Used only to annotate OVERWRITE items for the reviewer. Never used to decide
+    a class or to produce text that gets written.
+    """
+    return _SPACE.sub(" ", html.unescape(_TAG.sub(" ", text))).strip()
+
+
 def classify_pair(source: ColumnRecord, target: ColumnRecord) -> PlanItem:
     if is_empty(source.description):
         return PlanItem(Cls.SOURCE_EMPTY, source, target, "source has no description")
@@ -40,7 +57,9 @@ def classify_pair(source: ColumnRecord, target: ColumnRecord) -> PlanItem:
     assert source.description is not None and target.description is not None
     if descriptions_equal(source.description, target.description):
         return PlanItem(Cls.IDENTICAL, source, target)
-    return PlanItem(Cls.OVERWRITE, source, target, "target has a different description")
+    same_visible = visible_text(source.description) == visible_text(target.description)
+    reason = OVERWRITE_FORMAT_ONLY if same_visible else OVERWRITE_DIFFERENT
+    return PlanItem(Cls.OVERWRITE, source, target, reason)
 
 
 def _index(columns: Sequence[ColumnRecord]) -> dict[str, list[ColumnRecord]]:

@@ -26,5 +26,7 @@ batch_size = 200
 max_retries = 4
 timeout_seconds = 30
 page_size = 500                 # GET page size (limit) for column reads
+job_poll_seconds = 2            # apply: how often to poll an async write job
+job_timeout_seconds = 300       # apply: give up waiting on a job after this long
 log_file = "logs/curation_sync.log"
 backup_dir = "backups"

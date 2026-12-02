@@ -146,3 +146,38 @@ def test_helpers():
     assert is_empty(None) and is_empty("") and is_empty(" \n")
     assert not is_empty("x")
     assert descriptions_equal("a\r\nb\rc", "a\nb\nc")
+
+
+# --- reviewer note: formatting-only differences ----------------------------------
+
+PASTED = ("<div><div id=\"isPasted\" style='margin: 0px; font-family: Inter;'>"
+          "<p>Member&nbsp;identifier &amp; key.</p></div></div>")
+
+
+def test_formatting_only_difference_is_still_overwrite_with_note():
+    plan = build_plan([src("a", "<p>Member identifier &amp; key.</p>")], [tgt("a", PASTED)])
+    item = plan.items[0]
+    assert item.cls is Cls.OVERWRITE  # never auto-resolved: exact copy only
+    assert item.reason == "same visible text, HTML/formatting differs"
+
+
+def test_real_text_difference_keeps_default_reason():
+    plan = build_plan([src("a", "<p>Member identifier.</p>")],
+                      [tgt("a", "<div><p>Member identifier. THIS IS OLD TEXT</p></div>")])
+    assert plan.items[0].reason == "target has a different description"
+
+
+def test_block_boundaries_count_as_whitespace():
+    plan = build_plan([src("a", "<p>a</p><p>b</p>")], [tgt("a", "a b")])
+    assert plan.items[0].reason == "same visible text, HTML/formatting differs"
+
+
+def test_note_does_not_change_written_text():
+    source_text = "<p>Member identifier &amp; key.</p>"
+    plan = build_plan([src("a", source_text)], [tgt("a", PASTED)])
+    assert plan.items[0].source.description == source_text
+
+
+def test_visible_text():
+    from curation_sync.compare import visible_text
+    assert visible_text("<p>x&nbsp;&lt;y&gt;</p>\n<br/> z ") == "x <y> z"

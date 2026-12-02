@@ -41,6 +41,8 @@ DEFAULTS: dict[str, dict[str, Any]] = {
         "max_retries": 4,
         "timeout_seconds": 30,
         "page_size": 500,
+        "job_poll_seconds": 2,
+        "job_timeout_seconds": 300,
         "log_file": "logs/curation_sync.log",
         "backup_dir": "backups",
     },
@@ -64,6 +66,8 @@ class RunSettings:
     max_retries: int
     timeout_seconds: float
     page_size: int
+    job_poll_seconds: int
+    job_timeout_seconds: int
     log_file: Path
     backup_dir: Path
 
@@ -224,7 +228,8 @@ def _build(merged: dict[str, dict[str, Any]], env: Mapping[str, str], env_name: 
         raise ConfigError(f"mapping.match: only 'name' is supported, got {mapping['match']!r}")
 
     run = merged["run"]
-    for key in ("batch_size", "max_retries", "timeout_seconds", "page_size"):
+    for key in ("batch_size", "max_retries", "timeout_seconds", "page_size",
+                "job_poll_seconds", "job_timeout_seconds"):
         _require_int(run[key], f"run.{key}", minimum=0 if key == "max_retries" else 1)
 
     root = path.parent
@@ -245,6 +250,8 @@ def _build(merged: dict[str, dict[str, Any]], env: Mapping[str, str], env_name: 
             max_retries=run["max_retries"],
             timeout_seconds=run["timeout_seconds"],
             page_size=run["page_size"],
+            job_poll_seconds=run["job_poll_seconds"],
+            job_timeout_seconds=run["job_timeout_seconds"],
             log_file=_rooted(run["log_file"], root),
             backup_dir=_rooted(run["backup_dir"], root),
         ),

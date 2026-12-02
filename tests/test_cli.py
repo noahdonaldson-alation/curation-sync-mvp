@@ -115,12 +115,6 @@ def test_missing_object_exit_3(project: Path, capsys):
     assert "1.VIEW_SCHEMA.vw_member_summary" in capsys.readouterr().err
 
 
-def test_apply_not_built_yet_writes_nothing(project: Path):
-    with responses.RequestsMock() as rsps:  # any HTTP call would fail the test
-        assert main(["apply", "--env", "lab"], environ={}, base_dir=project) == 1
-        assert len(rsps.calls) == 0
-
-
 def test_requires_subcommand():
     with pytest.raises(SystemExit):
         main([])

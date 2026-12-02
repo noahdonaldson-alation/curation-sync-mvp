@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 from curation_sync.compare import is_empty
 from curation_sync.config import Config
 from curation_sync.models import Cls, ColumnRecord, ObjectInfo, Plan, PlanItem
+
+if TYPE_CHECKING:
+    from curation_sync.apply import ApplyResult
 
 TRUNCATE = 80
 
@@ -33,7 +38,7 @@ def check(cfg: Config, src: ObjectInfo, tgt: ObjectInfo,
     ])
 
 
-def compare(cfg: Config, plan: Plan, verbosity: int = 0) -> str:
+def compare(cfg: Config, plan: Plan, verbosity: int = 0, for_apply: bool = False) -> str:
     counts = plan.counts()
     n_copy, n_over = counts[Cls.COPY], counts[Cls.OVERWRITE]
     width = max((len(item.name) for item in plan.items), default=10)
@@ -63,6 +68,8 @@ def compare(cfg: Config, plan: Plan, verbosity: int = 0) -> str:
                 lines.append(f"{cls} ({len(items)})")
                 lines.extend(_item_line(item, width) for item in items)
 
+    if for_apply:
+        return "\n".join(lines)
     lines.append("")
     if n_copy:
         msg = f"Run 'apply' to copy {n_copy} description{'s' if n_copy != 1 else ''}."
@@ -92,3 +99,33 @@ def _show(text: str | None, full: bool) -> str:
         return repr(text)
     one_line = text.replace("\r", " ").replace("\n", " ")
     return one_line if len(one_line) <= TRUNCATE else one_line[: TRUNCATE - 3] + "..."
+
+
+def apply_result(plan: Plan, result: ApplyResult) -> str:
+    n_over = len(plan.of(Cls.OVERWRITE))
+    lines = [""]
+    if n_over and result.ack is None:
+        lines.append(f"Skipping {n_over} overwrite{'s' if n_over != 1 else ''} "
+                     f"(use --allow-overwrite to include).")
+    if result.ack:
+        lines.append(f"Overwrite acknowledged: {result.ack.summary()}")
+    if not result.planned:
+        lines.append("Nothing to write.")
+        return "\n".join(lines)
+
+    width = max(len(item.name) for item in result.planned)
+    if result.dry_run:
+        lines.append(f"DRY RUN: would write {len(result.planned)} description(s):")
+        lines += [f"  {item.cls.value:<10} {item.name:<{width}}  -> {item.target.key}"
+                  for item in result.planned if item.target]
+        lines.append("Nothing written. No backup created.")
+        return "\n".join(lines)
+
+    lines.append(f"Backup: {result.backup_path}")
+    if result.job_ids:
+        lines.append("Jobs: " + ", ".join(str(j) for j in result.job_ids))
+    lines.append(f"Written: {len(result.written)}   Verified: {len(result.verified)}   "
+                 f"Failed: {len(result.failed)}")
+    for key, reason in result.failed.items():
+        lines.append(f"  FAILED  {key}  {reason}")
+    return "\n".join(lines)

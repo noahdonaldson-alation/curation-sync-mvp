@@ -1,4 +1,4 @@
-"""Alation HTTP client: auth, retries, paging (read side; writes arrive in build step 5).
+"""Alation HTTP client: auth, retries, paging, column description PATCH + job polling.
 
 Auth is either OAuth 2.0 client credentials (M2M: client id + secret -> short-lived
 bearer token, refreshed before expiry and once on 401) or a static API access token.
@@ -49,6 +49,16 @@ F_SCHEMA_NAME = "schema_name"
 F_TABLE_ID = "table_id"
 F_TABLE_TYPE = "table_type"
 F_DS_ID = "ds_id"
+
+# Writes (Integration v2 column PATCH needs Alation 2025.3+; async -> job id)
+JOB_PATH = "/api/v1/bulk_metadata/job/"
+P_JOB_ID = "id"
+F_JOB_ID = "job_id"
+F_JOB_STATUS = "status"
+F_JOB_MSG = "msg"
+F_JOB_RESULT = "result"
+JOB_SUCCESS = "successful"
+JOB_FAILED = "failed"
 # ---------------------------------------------------------------------------
 
 RETRY_STATUSES = frozenset({429, 500, 502, 503, 504})
@@ -155,6 +165,31 @@ class AlationClient:
         return columns
 
     # -- plumbing -------------------------------------------------------------
+
+    # -- write API ------------------------------------------------------------
+
+    def patch_column_descriptions(self, ds_id: int, items: list[dict[str, str]]) -> int:
+        """PATCH one batch of {key, description}; returns the async job id."""
+        resp = self.request("PATCH", COLUMN_PATH, params={P_DS_ID: ds_id}, json=items)
+        try:
+            return int(resp.json()[F_JOB_ID])
+        except (ValueError, KeyError, TypeError) as exc:
+            raise AlationError(
+                f"PATCH {COLUMN_PATH}: no {F_JOB_ID!r} in response: {resp.text[:200]}"
+            ) from exc
+
+    def wait_for_job(self, job_id: int, timeout: float, poll: float) -> dict[str, Any]:
+        """Poll the job until it is successful or failed; returns the final job body."""
+        deadline = self._clock() + timeout
+        while True:
+            body = self.request("GET", JOB_PATH, params={P_JOB_ID: job_id}).json()
+            status = str(body.get(F_JOB_STATUS, "")).lower()
+            log.debug("job %s status=%s", job_id, status)
+            if status in (JOB_SUCCESS, JOB_FAILED):
+                return body
+            if self._clock() >= deadline:
+                raise AlationError(f"job {job_id} still '{status}' after {timeout:.0f}s")
+            self._sleep(poll)
 
     def _paged(self, path: str, params: dict[str, Any]) -> Iterator[dict[str, Any]]:
         skip = 0
@@ -270,6 +305,11 @@ class AlationClient:
             raise AlationAuthError(
                 f"{what} -> HTTP {status} from {self.base_url}: check {creds} "
                 f"for environment '{self.env_name}'"
+            )
+        if status == 405 and method == "PATCH":
+            raise AlationError(
+                f"PATCH {path} -> 405: column PATCH needs Alation 2025.3 or newer on "
+                f"{self.base_url}"
             )
         if status == 404:
             raise AlationNotFoundError(f"{method} {path} -> 404 (endpoint or object not found)")
